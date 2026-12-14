@@ -1,6 +1,6 @@
 # ADBox
 
-An Android toolkit for controlling another Android device over USB, built with Material 3 Expressive.
+An Android toolkit app for controlling another Android device over USB.
 
 - **ADB:** console, terminal, files, apps, and Logcat.
 - **Fastboot:** device diagnostics, IMG/DTBO flashing, slots, and partitions.
