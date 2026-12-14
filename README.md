@@ -4,10 +4,12 @@ An Android toolkit for controlling another Android device over USB, built with M
 
 - **ADB:** console, terminal, files, apps, and Logcat.
 - **Fastboot:** device diagnostics, IMG/DTBO flashing, slots, and partitions.
+- **ROM installer:** full ROMs from factory ZIPs, fastboot image ZIPs, OTA ZIPs of A/B phones, and `payload.bin`.
 - **Sideload:** recovery ZIP transfers with progress and error details.
-- **Tools:** screen mirroring/control, screenshots, backups, and saved scripts.
+- **Tools:** screen control, screenshots, backups, and saved scripts.
+- **Theme:** light and dark, colors, fonts and tab icons of your choice, and a liquid glass navigation bar on Android 13+.
 
-Requires Android 8.0+ and a USB OTG/data cable.
+Requires Android 12+ and a USB OTG/data cable.
 
 ## Screenshots
 
@@ -22,4 +24,4 @@ Requires Android 8.0+ and a USB OTG/data cable.
 
 ## License
 
-ADBox is licensed under the [Apache License 2.0](LICENSE).
+ADBox is licensed under the [GNU General Public License v3.0](LICENSE). It contains code from [FinaSU](https://github.com/LyraVoid/FinaSU); see [NOTICE.md](NOTICE.md).

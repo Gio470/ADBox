@@ -1,51 +1,84 @@
-import java.security.MessageDigest
+import java.util.Properties
 
 plugins {
-    id("com.android.application")
-    id("org.jetbrains.kotlin.android")
-    id("org.jetbrains.kotlin.plugin.compose")
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.compose.compiler)
+    alias(libs.plugins.kotlin.serialization)
 }
+
+// The release key stays outside this project: adbox-release.jks and a properties file with its password. Without them the APK is left unsigned.
+val releaseKey = File(System.getProperty("user.home"), ".android/adbox-release.jks")
+val releaseKeyPassword = File(System.getProperty("user.home"), ".android/adbox-release.properties").takeIf { it.isFile }
+    ?.let { file -> Properties().apply { file.inputStream().use(::load) }.getProperty("password") }
+
 android {
     namespace = "dev.adbox.toolkit"
-    compileSdk = 35
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
+    buildToolsVersion = "36.1.0"
     defaultConfig {
         applicationId = "dev.adbox.toolkit"
-        minSdk = 26
+        minSdk = 31
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "2.0.0"
     }
-    buildTypes { getByName("release") { isDebuggable = false; isMinifyEnabled = false } }
-    buildFeatures { compose = true }
+    signingConfigs {
+        if (releaseKey.isFile && releaseKeyPassword != null) create("release") {
+            storeFile = releaseKey
+            storePassword = releaseKeyPassword
+            keyAlias = "adbox"
+            keyPassword = releaseKeyPassword
+            enableV3Signing = true
+        }
+    }
+    buildTypes {
+        getByName("release") {
+            signingConfig = signingConfigs.findByName("release")
+            // Leaves out library code and resources ADBox doesn't use.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
+    }
+    buildFeatures { compose = true; buildConfig = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = "17" }
     packaging { resources.excludes += setOf("META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*") }
 }
-dependencies {
-    implementation(platform("androidx.compose:compose-bom:2025.05.01"))
-    implementation("androidx.activity:activity-compose:1.10.1")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.1")
-    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.9.1")
-    implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.foundation:foundation")
-    implementation("androidx.compose.animation:animation")
-    implementation("androidx.compose.material:material-icons-extended")
-    implementation("androidx.compose.material3:material3:1.4.0-alpha18")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
-    testImplementation("junit:junit:4.13.2")
-}
 
-val verifyScreenServer by tasks.registering {
-    val server=layout.projectDirectory.file("src/main/assets/adbox-screen-server.jar")
-    inputs.file(server)
-    doLast {
-        val file=server.asFile
-        check(file.isFile){"Run bash scripts/prepare-screen-server.sh before building ADBox"}
-        val digest=MessageDigest.getInstance("SHA-256").digest(file.readBytes()).joinToString(""){"%02x".format(it.toInt() and 255)}
-        check(digest=="8588238c9a5a00aa542906b6ec7e6d5541d9ffb9b5d0f6e1bc0e365e2303079e"){"The pinned screen server checksum differs"}
+kotlin {
+    compilerOptions {
+        freeCompilerArgs.addAll(
+            "-opt-in=androidx.compose.material3.ExperimentalMaterial3Api",
+            "-opt-in=androidx.compose.material3.ExperimentalMaterial3ExpressiveApi",
+        )
     }
 }
-tasks.named("preBuild"){dependsOn(verifyScreenServer)}
+
+// Only needed to read crash reports with shortened names, and proguard-rules.pro keeps the names.
+composeCompiler { includeComposeMappingFile = false }
+
+dependencies {
+    implementation(platform(libs.compose.bom))
+    implementation(libs.compose.ui)
+    implementation(libs.compose.foundation)
+    implementation(libs.compose.icons)
+    implementation(libs.compose.material3)
+    implementation(libs.activity.compose)
+    implementation(libs.lifecycle.runtime.compose)
+    implementation(libs.lifecycle.viewmodel)
+    implementation(libs.navigation3.runtime)
+    implementation(libs.navigation3.ui)
+    implementation(libs.navigationevent)
+    implementation(libs.splashscreen)
+    implementation(libs.coroutines)
+    // The component set that gives FinaSU its look.
+    implementation(libs.coui.material3)
+    implementation(libs.coui.icons)
+    implementation(libs.material.kolor)
+    implementation(libs.liquid)
+    // Unpacks the xz data inside payload.bin.
+    implementation(libs.xz)
+}

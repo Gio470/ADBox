@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ADBox's own texts, and the ones from FinaSU that had to name something else. -->
+<resources>
+    <string name="app_name">ADBox</string>
+    <string name="tools">Tools</string>
+    <string name="fastboot">Fastboot</string>
+    <string name="sideload">Sideload</string>
+
+    <string name="home_screenshot">Screenshot</string>
+    <string name="reboot_android">Android</string>
+    <string name="reboot_recovery">Recovery</string>
+    <string name="reboot_bootloader">Bootloader</string>
+    <string name="reboot_fastbootd">Fastbootd</string>
+
+    <string name="settings_section_usb">USB connections</string>
+    <string name="settings_usb_engine">Queued transfers</string>
+    <string name="settings_usb_engine_summary">Turn off only if transfers keep failing</string>
+    <string name="settings_usb_reconnect">Reconnect automatically</string>
+    <string name="settings_usb_background">Stay connected in the background</string>
+    <string name="settings_clear_history">Clear command history</string>
+    <string name="settings_clear_history_confirm">This removes the commands saved in the console and Fastboot.</string>
+    <string name="settings_clear">Clear</string>
+
+    <string name="about_licenses">Open source licenses</string>
+    <string name="about_license_texts">License texts</string>
+    <string name="about_finasu">FinaSU</string>
+    <string name="about_finasu_summary">The interface code, GPL-3.0</string>
+    <string name="settings_category_navigation">Navigation</string>
+    <string name="settings_home_layout_list">List</string>
+</resources>

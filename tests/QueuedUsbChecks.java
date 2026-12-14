@@ -1,4 +1,5 @@
-import dev.adbox.toolkit.*;
+import dev.adbox.toolkit.adb.*;
+import dev.adbox.toolkit.usb.*;
 import java.io.*;
 import java.nio.*;
 import java.nio.file.*;
@@ -18,7 +19,7 @@ public class QueuedUsbChecks {
         volatile boolean closed,hold,refuse;volatile int lastLength;volatile String problem="mock endpoint";
         public boolean queue(int direction,ByteBuffer buffer)throws IOException{
             if(closed)throw new IOException("closed mock USB");
-            if(direction==QueuedUsbTransport.INPUT){readRequests.offer(buffer);return true;}
+            if(direction==QueuedUsbTransport.INPUT){readRequests.offer(buffer);serve();return true;}
             if(refuse)return false;
             int length=buffer.remaining();lastLength=length;byte[] data=new byte[length];buffer.get(data);output.write(data);submitted.countDown();
             if(!hold)completions.offer(new QueuedUsbTransport.Completion(QueuedUsbTransport.OUTPUT,length));
@@ -28,10 +29,43 @@ public class QueuedUsbChecks {
             try{QueuedUsbTransport.Completion c=completions.poll(timeout,TimeUnit.MILLISECONDS);if(c==null)throw new TimeoutException();return c;}
             catch(InterruptedException e){Thread.currentThread().interrupt();throw new IOException(e);}
         }
-        void input(byte[] data)throws Exception{ByteBuffer b=readRequests.poll(3,TimeUnit.SECONDS);if(b==null)throw new AssertionError("no USB IN request");b.put(data);completions.offer(new QueuedUsbTransport.Completion(QueuedUsbTransport.INPUT,data.length));}
+        final Queue<byte[]> sent=new ArrayDeque<>();
+        void input(byte[] data){synchronized(sent){sent.add(data);}serve();}
+        private void serve(){synchronized(sent){while(!sent.isEmpty()&&!readRequests.isEmpty()){byte[] data=sent.remove();readRequests.remove().put(data);completions.offer(new QueuedUsbTransport.Completion(QueuedUsbTransport.INPUT,data.length));}}}
         public String describe(){return problem;}
         public void close(){closed=true;completions.offer(new QueuedUsbTransport.Completion(0,0));}
         public void release(){released.countDown();}
+    }
+    /** Ends an IN request the way USB does: when it is full, or at a packet that isn't. Anything else keeps it waiting. */
+    static class PacketDriver extends Driver {
+        private final ByteArrayOutputStream wire=new ByteArrayOutputStream();private final Queue<Integer> packets=new ArrayDeque<>();private ByteBuffer waiting;
+        synchronized void device(byte[] transfer){for(int at=0;at<transfer.length;at+=512)packets.add(Math.min(512,transfer.length-at));wire.writeBytes(transfer);move();}
+        public boolean queue(int direction,ByteBuffer buffer)throws IOException{
+            if(direction!=QueuedUsbTransport.INPUT)return super.queue(direction,buffer);
+            synchronized(this){if(waiting!=null)throw new IOException("two IN requests");waiting=buffer;move();}return true;
+        }
+        private void move(){
+            while(waiting!=null&&!packets.isEmpty()){
+                int size=packets.remove();byte[] all=wire.toByteArray();
+                if(size>waiting.remaining()){completions.offer(new QueuedUsbTransport.Completion(QueuedUsbTransport.INPUT,-1));waiting=null;return;}
+                waiting.put(all,0,size);wire.reset();wire.write(all,size,all.length-size);
+                if(size<512||!waiting.hasRemaining()){completions.offer(new QueuedUsbTransport.Completion(QueuedUsbTransport.INPUT,waiting.position()));waiting=null;}
+            }
+        }
+    }
+    /** Frames whose payload fills its last packet have to arrive on their own, without anything after them. */
+    static void alignedPayloads(ExecutorService workers)throws Exception{
+        PacketDriver driver=new PacketDriver();
+        try(QueuedUsbTransport usb=new QueuedUsbTransport(driver,512,512,3000)){
+            driver.device(new byte[1000]);usb.discardPending(50,2000);
+            Random random=new Random(5);
+            for(int length:new int[]{512,1024,4096,8192,16384,16384+512,65536,65024,1,511,513,40000}){
+                byte[] header=new byte[24],payload=new byte[length];random.nextBytes(header);random.nextBytes(payload);
+                driver.device(header);driver.device(payload);
+                Future<byte[]> read=workers.submit(()->{check(Arrays.equals(AdbWireConnection.readFully(usb.input,24),header),"frame header arrives");return AdbWireConnection.readFully(usb.input,length);});
+                check(Arrays.equals(read.get(3,TimeUnit.SECONDS),payload),"a "+length+" B payload arrives without anything after it");
+            }
+        }
     }
     static class PipeDriver extends Driver {
         final PipedInputStream targetIn=new PipedInputStream(131072),hostIn=new PipedInputStream(131072);
@@ -55,7 +89,7 @@ public class QueuedUsbChecks {
         public void close(){super.close();try{hostIn.close();hostOut.close();targetIn.close();targetOut.close();}catch(IOException ignored){}readRequests.offer(ByteBuffer.allocate(0));}
     }
     static void endToEnd(AdbIdentity identity,File file,int maxPayload)throws Exception{
-        PipeDriver driver=new PipeDriver();QueuedUsbTransport usb=new QueuedUsbTransport(driver,512,30000);
+        PipeDriver driver=new PipeDriver();QueuedUsbTransport usb=new QueuedUsbTransport(driver,512,512,30000);
         CompletableFuture<Void> peer=new CompletableFuture<>();AtomicInteger frames=new AtomicInteger();
         Thread recovery=new Thread(()->{
             try{
@@ -81,7 +115,7 @@ public class QueuedUsbChecks {
             }catch(Throwable e){peer.completeExceptionally(e);}
         },"Queued-recovery-peer");recovery.setDaemon(true);recovery.start();
         try(AdbWireConnection wire=new AdbWireConnection(usb.input,usb.output,usb,identity)){
-            wire.connect();long sent=SideloadClient.serve(wire.open(SideloadClient.service(file.length())),file,(unique,bytes,total)->{});
+            wire.connect(60);long sent=SideloadClient.serve(wire.open(SideloadClient.service(file.length())),file,(unique,total)->{});
             peer.get(10,TimeUnit.SECONDS);
             check(sent==file.length()+Math.min(65536,file.length()),"queued recovery transfer preserves exact full/tail/repeated block bytes");
             int blocks=(int)(file.length()/65536);int tail=(int)(file.length()%65536);
@@ -93,8 +127,9 @@ public class QueuedUsbChecks {
     public static void main(String[] args)throws Exception{
         ExecutorService workers=Executors.newCachedThreadPool();
         try{
+            alignedPayloads(workers);
             Driver both=new Driver();both.hold=true;
-            try(QueuedUsbTransport usb=new QueuedUsbTransport(both,512,3000)){
+            try(QueuedUsbTransport usb=new QueuedUsbTransport(both,512,512,3000)){
                 Future<?> send=workers.submit(()->{try{usb.output.write(new byte[]{7,8,9});}catch(IOException e){throw new UncheckedIOException(e);}});
                 check(both.submitted.await(3,TimeUnit.SECONDS),"USB OUT queued before waiting for completion");
                 both.input(new byte[]{1,2,3,4});check(Arrays.equals(usb.input.readNBytes(4),new byte[]{1,2,3,4}),"USB IN completes while an OUT request is pending");check(!send.isDone(),"IN completion cannot incorrectly finish an OUT write");
@@ -102,10 +137,10 @@ public class QueuedUsbChecks {
                 both.input(new byte[0]);both.input(new byte[]{5,6});check(Arrays.equals(usb.input.readNBytes(2),new byte[]{5,6}),"input zero-length packets are ignored and the IN request is requeued");
             }
             check(both.released.await(3,TimeUnit.SECONDS),"normal close waits for request reader to release resources");
-            Driver disconnect=new Driver();disconnect.hold=true;QueuedUsbTransport usb=new QueuedUsbTransport(disconnect,512,3000);
+            Driver disconnect=new Driver();disconnect.hold=true;QueuedUsbTransport usb=new QueuedUsbTransport(disconnect,512,512,3000);
             Future<?> write=workers.submit(()->{try{usb.output.write(new byte[24]);throw new AssertionError("closed write succeeded");}catch(IOException expected){check(expected.getMessage().contains("USB disconnected"),"disconnect releases pending writer");}});
             disconnect.submitted.await(3,TimeUnit.SECONDS);Future<?> read=workers.submit(()->{try{check(usb.input.read()==-1,"normal close releases waiting reader with EOF");}catch(IOException e){throw new UncheckedIOException(e);}});usb.close();write.get(3,TimeUnit.SECONDS);read.get(3,TimeUnit.SECONDS);
-            Driver failed=new Driver();failed.hold=true;failed.problem="attached=true; OUT=0x1";QueuedUsbTransport broken=new QueuedUsbTransport(failed,512,3000);
+            Driver failed=new Driver();failed.hold=true;failed.problem="attached=true; OUT=0x1";QueuedUsbTransport broken=new QueuedUsbTransport(failed,512,512,3000);
             Future<?> fail=workers.submit(()->{try{broken.output.write(new byte[24]);throw new AssertionError("zero-byte completion accepted");}catch(IOException expected){check(expected.getMessage().contains("0 / 24")&&expected.getMessage().contains("attached=true"),"zero-byte OUT failure keeps size and attachment diagnostics");}});
             failed.submitted.await(3,TimeUnit.SECONDS);failed.completions.offer(new QueuedUsbTransport.Completion(QueuedUsbTransport.OUTPUT,0));fail.get(3,TimeUnit.SECONDS);
             // The writer wakes before the completion reader finishes driver.close/release.
@@ -113,9 +148,9 @@ public class QueuedUsbChecks {
             check(failed.released.await(3,TimeUnit.SECONDS),"completion failure releases request resources");
             check(failed.closed,"completion failure closes transport");
             Driver timeout=new Driver();timeout.hold=true;
-            try(QueuedUsbTransport waiting=new QueuedUsbTransport(timeout,512,50)){try{waiting.output.write(new byte[24]);throw new AssertionError("missing completion accepted");}catch(IOException expected){check(expected.getMessage().contains("50 ms")&&timeout.closed,"completion deadline aborts without replaying the pending request");}}
+            try(QueuedUsbTransport waiting=new QueuedUsbTransport(timeout,512,512,50)){try{waiting.output.write(new byte[24]);throw new AssertionError("missing completion accepted");}catch(IOException expected){check(expected.getMessage().contains("50 ms")&&timeout.closed,"completion deadline aborts without replaying the pending request");}}
             Driver refused=new Driver();refused.refuse=true;
-            try(QueuedUsbTransport rejected=new QueuedUsbTransport(refused,512,3000)){try{rejected.output.write(new byte[24]);throw new AssertionError("rejected queue accepted");}catch(IOException expected){check(expected.getMessage().contains("Cannot queue USB OUT")&&refused.closed,"queue rejection remains distinct from completed failure");}}
+            try(QueuedUsbTransport rejected=new QueuedUsbTransport(refused,512,512,3000)){try{rejected.output.write(new byte[24]);throw new AssertionError("rejected queue accepted");}catch(IOException expected){check(expected.getMessage().contains("Cannot queue USB OUT")&&refused.closed,"queue rejection remains distinct from completed failure");}}
             Path dir=Files.createTempDirectory("adbox-queued-usb-");
             try{
                 AdbIdentity identity=AdbIdentity.loadOrCreate(dir.resolve("identity").toFile());File small=dir.resolve("small.zip").toFile();byte[] block=new byte[65536];new Random(29).nextBytes(block);Files.write(small.toPath(),Arrays.copyOf(block,65536));try(OutputStream output=new FileOutputStream(small,true)){output.write(new byte[7]);}

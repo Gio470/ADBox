@@ -1,0 +1,6 @@
+<resources>
+    <color name="window_background">#F0F1F2</color>
+    <color name="adbox_icon_background">#FFFFFF</color>
+    <color name="adbox_icon_foreground">#A4DDBB</color>
+    <color name="adbox_icon_usb">#008B4D</color>
+</resources>

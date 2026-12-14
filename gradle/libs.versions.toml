@@ -1,0 +1,40 @@
+[versions]
+agp = "9.5.3"
+kotlin = "2.4.21"
+compose-bom = "2026.09.00"
+material3 = "1.5.0"
+activity = "1.13.0"
+lifecycle = "2.11.0"
+navigation3 = "1.2.1"
+navigationevent = "1.1.2"
+splashscreen = "1.2.0"
+coroutines = "1.11.0"
+coui = "17.0.1"
+material-kolor = "5.0.1"
+liquid = "1.1.1"
+xz = "1.12"
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
+
+[libraries]
+compose-bom = { module = "androidx.compose:compose-bom", version.ref = "compose-bom" }
+compose-ui = { module = "androidx.compose.ui:ui" }
+compose-foundation = { module = "androidx.compose.foundation:foundation" }
+compose-icons = { module = "androidx.compose.material:material-icons-extended" }
+compose-material3 = { module = "androidx.compose.material3:material3", version.ref = "material3" }
+activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activity" }
+lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }
+lifecycle-viewmodel = { module = "androidx.lifecycle:lifecycle-viewmodel", version.ref = "lifecycle" }
+navigation3-runtime = { module = "androidx.navigation3:navigation3-runtime", version.ref = "navigation3" }
+navigation3-ui = { module = "androidx.navigation3:navigation3-ui", version.ref = "navigation3" }
+navigationevent = { module = "androidx.navigationevent:navigationevent-compose", version.ref = "navigationevent" }
+splashscreen = { module = "androidx.core:core-splashscreen", version.ref = "splashscreen" }
+coroutines = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
+coui-material3 = { module = "io.github.itoseo:coui-material3", version.ref = "coui" }
+coui-icons = { module = "io.github.itoseo:coui-icons", version.ref = "coui" }
+material-kolor = { module = "com.materialkolor:material-kolor", version.ref = "material-kolor" }
+liquid = { module = "io.github.fletchmckee.liquid:liquid-android", version.ref = "liquid" }
+xz = { module = "org.tukaani:xz", version.ref = "xz" }

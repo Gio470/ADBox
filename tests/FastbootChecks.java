@@ -1,4 +1,4 @@
-import dev.adbox.toolkit.*;
+import dev.adbox.toolkit.fastboot.*;
 import java.io.*;
 import java.nio.*;
 import java.nio.charset.StandardCharsets;

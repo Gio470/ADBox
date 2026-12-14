@@ -1,4 +1,4 @@
-package dev.adbox.toolkit;
+package dev.adbox.toolkit.adb;
 
 import java.io.*;
 import java.nio.charset.StandardCharsets;

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The USB interfaces Android offers to ADBox when they are plugged in: ADB (protocol 1) and Fastboot (protocol 3). -->
+<resources>
+    <usb-device class="255" subclass="66" protocol="1"/>
+    <usb-device class="255" subclass="66" protocol="3"/>
+</resources>

@@ -13,13 +13,13 @@ with zipfile.ZipFile(sys.argv[1]) as apk:
         if file.read(16)==b'APK Sig Block 42': raise SystemExit('Expected an unsigned APK; an APK signing block was found.')
 print('Verified the APK has no JAR signatures or APK signing block.')
 PYCODE
-"$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | tee "$output_dir/badging.txt"
+"$ANDROID_HOME/build-tools/36.1.0/aapt" dump badging "$apk" | tee "$output_dir/badging.txt"
 grep -q "application-label:'ADBox'" "$output_dir/badging.txt"
 grep -q "package: name='dev.adbox.toolkit' " "$output_dir/badging.txt"
 
 # Inspect the merged, compiled manifest so relative component names resolve to
 # the new namespace and no old application package remains in the installed APK.
-"$ANDROID_HOME/build-tools/35.0.0/aapt" dump xmltree "$apk" AndroidManifest.xml > "$output_dir/manifest.txt"
+"$ANDROID_HOME/build-tools/36.1.0/aapt" dump xmltree "$apk" AndroidManifest.xml > "$output_dir/manifest.txt"
 for component in ADBoxApplication MainActivity FastbootOperationService; do
   grep -Fq "dev.adbox.toolkit.$component" "$output_dir/manifest.txt"
 done
@@ -41,20 +41,15 @@ with zipfile.ZipFile(sys.argv[1]) as apk:
 PY
 )
 [[ -n "$themed_resource" ]]
-"$ANDROID_HOME/build-tools/35.0.0/aapt" dump xmltree "$apk" "$themed_resource" > "$output_dir/themed-icon.txt"
+"$ANDROID_HOME/build-tools/36.1.0/aapt" dump xmltree "$apk" "$themed_resource" > "$output_dir/themed-icon.txt"
 grep -q 'E: adaptive-icon' "$output_dir/themed-icon.txt"
 grep -q 'E: monochrome' "$output_dir/themed-icon.txt"
 echo 'APK contains the ADBox adaptive icon and Android 13 monochrome layer.'
 
 # Verify the packaged manifest, including merged dependency permissions.
-"$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions "$apk" > "$output_dir/permissions.txt"
+"$ANDROID_HOME/build-tools/36.1.0/aapt" dump permissions "$apk" > "$output_dir/permissions.txt"
 cat "$output_dir/permissions.txt"
 if grep -Eq 'android[.]permission[.](INTERNET|ACCESS_NETWORK_STATE|ACCESS_WIFI_STATE|CHANGE_WIFI_MULTICAST_STATE)' "$output_dir/permissions.txt"; then
   echo 'USB-only APK unexpectedly requests a network permission.' >&2
   exit 1
 fi
-
-# Verify that the actual APK contains the pinned helper, not just the build tree.
-server_hash=$(unzip -p "$apk" assets/adbox-screen-server.jar | sha256sum | cut -d ' ' -f 1)
-[[ "$server_hash" == '8588238c9a5a00aa542906b6ec7e6d5541d9ffb9b5d0f6e1bc0e365e2303079e' ]]
-echo 'APK contains the verified scrcpy 3.3.4 screen server.'

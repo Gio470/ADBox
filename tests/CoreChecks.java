@@ -1,4 +1,4 @@
-import dev.adbox.toolkit.*;
+import dev.adbox.toolkit.adb.*;
 import java.io.*;
 import java.nio.*;
 import java.nio.charset.StandardCharsets;
@@ -54,7 +54,7 @@ public class CoreChecks {
         }catch(Exception e){if(!authenticated.isDone())authenticated.completeExceptionally(e);if(!uploaded.isDone())uploaded.completeExceptionally(e);}});
         daemon.setDaemon(true);daemon.start();
         AdbWireConnection connection=new AdbWireConnection(clientIn,clientOut,()->{clientIn.close();clientOut.close();serverIn.close();serverOut.close();},identity);
-        check(connection.connect().contains("Fixture"),"authenticated connection banner");authenticated.get(3,TimeUnit.SECONDS);
+        check(connection.connect(60).contains("Fixture"),"authenticated connection banner");authenticated.get(3,TimeUnit.SECONDS);
         try(AdbChannel stream=connection.open("shell:first")){check(new String(stream.input().readAllBytes(),StandardCharsets.UTF_8).equals("hello shell:first"),"remote close preserves queued output");}
         try(AdbChannel stream=connection.open("shell:second")){check(new String(stream.input().readAllBytes(),StandardCharsets.UTF_8).equals("hello shell:second"),"successive ADB streams use separate IDs");}
         try(AdbChannel stream=connection.open("sync-test:")){stream.output().write(new byte[12000]);check(uploaded.get(3,TimeUnit.SECONDS)==12000,"large writes wait for ADB acknowledgements and preserve all bytes");}
@@ -72,7 +72,8 @@ public class CoreChecks {
         ByteArrayOutputStream failure=new ByteArrayOutputStream();header(failure,"FAIL",17);failure.write(bytes("Permission denied"));try{SyncTransfer.pull(new FakeChannel(failure.toByteArray()),"/private",new ByteArrayOutputStream());throw new AssertionError("SYNC errors must propagate");}catch(IOException expected){check(expected.getMessage().equals("Permission denied"),"device permission failure reaches caller");}
         ByteArrayOutputStream malformed=new ByteArrayOutputStream();header(malformed,"DATA",70000);try{SyncTransfer.pull(new FakeChannel(malformed.toByteArray()),"/x",new ByteArrayOutputStream());throw new AssertionError("oversized frame accepted");}catch(IOException expected){check(expected.getMessage().contains("Invalid file data"),"malformed file frames rejected before allocation");}
         String marker=AdbResponses.marker();String command="printf '%s' \"a'b\"; exit 7";
-        Process process=new ProcessBuilder("sh","-c",AdbResponses.shell(command,marker)).start();
+        // Windows changes quotes in arguments, so the command goes in through standard input.
+        Process process=new ProcessBuilder("sh").start();try(var commands=process.getOutputStream()){commands.write(bytes(AdbResponses.shell(command,marker)));}
         AdbResponses.ShellResult result=AdbResponses.readShell(process.getInputStream(),marker,1024,null);
         check(result.text.equals("a'b")&&result.exitCode==7,"shell quoting and exit status survive a child command exit");process.waitFor();
         byte[] fragments=bytes("hello 照片"+marker+"0\n");

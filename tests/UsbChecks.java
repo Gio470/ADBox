@@ -1,4 +1,5 @@
-import dev.adbox.toolkit.*;
+import dev.adbox.toolkit.adb.*;
+import dev.adbox.toolkit.usb.*;
 import java.io.*;
 import java.nio.*;
 import java.nio.charset.StandardCharsets;
@@ -82,9 +83,9 @@ public class UsbChecks {
                     peer.complete(null);
                 }catch(Throwable e){peer.completeExceptionally(e);}
             },"Recovery-USB-fixture");daemon.setDaemon(true);daemon.start();
-            wire.connect();
+            wire.connect(60);
             Thread sender=new Thread(()->{
-                try{transfer.complete(SideloadClient.serve(wire.open(SideloadClient.service(update.length())),update,(unique,sent,total)->{}));}
+                try{transfer.complete(SideloadClient.serve(wire.open(SideloadClient.service(update.length())),update,(unique,total)->{}));}
                 catch(Throwable e){transfer.completeExceptionally(e);}
             },"Sideload-USB-fixture");sender.setDaemon(true);sender.start();
         }

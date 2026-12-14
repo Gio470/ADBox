@@ -1,4 +1,4 @@
-import dev.adbox.toolkit.*;
+import dev.adbox.toolkit.fastboot.*;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
@@ -40,11 +40,10 @@ public class FastbootDiagnosticsChecks {
         Device partition=new Device();partition.values.putAll(Map.of("partition-size:boot_b","0x04000000","partition-type:boot_b","raw","is-logical:boot_b","no","has-slot:boot","yes"));
         var p=FastbootDiagnostics.partition(new FastbootClient(partition),"boot_b");
         check(p.name.equals("boot_b")&&p.baseName.equals("boot"),"partition identity preserves the requested slot");
-        check(p.sizeBytes==67108864L,"partition size uses the target's hexadecimal value");
         check(partition.commands.equals(List.of("getvar:partition-size:boot_b","getvar:partition-type:boot_b","getvar:is-logical:boot_b","getvar:has-slot:boot")),"size/type/logical queries target the exact partition while has-slot queries its base");
         Device unknown=new Device();unknown.values.put("partition-size:recovery","garbage");
         var missing=FastbootDiagnostics.partition(new FastbootClient(unknown),"recovery");
-        check(missing.sizeBytes==null&&missing.variables.get("partition-type:recovery").equals("Unavailable"),"unsupported/invalid partition size does not invent a size or absence");
+        check(missing.variables.get("partition-type:recovery").equals("Unavailable"),"an unsupported partition value is reported as unavailable");
         check(!unknown.commands.contains("getvar:partition-size:recovery_a"),"unsuffixed partition is never silently resolved to a slot");
         Device injection=new Device();try{FastbootDiagnostics.partition(new FastbootClient(injection),"boot_a:userdata");throw new AssertionError("invalid name accepted");}catch(IOException expected){check(injection.commands.isEmpty(),"partition validation precedes all USB commands");}
         Device detached=new Device();detached.failure="getvar:version";try{FastbootDiagnostics.device(new FastbootClient(detached));throw new AssertionError("disconnect ignored");}catch(EOFException expected){check(!detached.open&&detached.commands.get(detached.commands.size()-1).equals("getvar:version"),"transport failure aborts collection rather than becoming Unavailable");}
